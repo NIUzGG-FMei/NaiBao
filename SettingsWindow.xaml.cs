@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
@@ -58,7 +59,21 @@ public partial class SettingsWindow : Window
         TbKungFuMax.Text = cfg.KungFuMaxMinutes.ToString("0.##");
         TbIdleSleep.Text = cfg.IdleSleepSeconds.ToString("0.##");
 
-        TbAbout.Text = $"naibao v1.1.4\n配置目录：{ConfigService.ConfigDir}";
+        TbAbout.Text = $"naibao v{GetAppVersion()}\n配置目录：{ConfigService.ConfigDir}";
+    }
+
+    private static string GetAppVersion()
+    {
+        var info = typeof(App).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(info))
+        {
+            int plusIndex = info.IndexOf('+');
+            return plusIndex >= 0 ? info[..plusIndex] : info;
+        }
+
+        return typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     }
 
     // ---------------- 网页快捷方式 ----------------

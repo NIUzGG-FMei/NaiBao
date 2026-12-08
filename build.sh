@@ -18,7 +18,13 @@ export PATH="$DOTNET_ROOT:$PATH"
 export DOTNET_CLI_HOME="$DIR/.dotnet-cli-home"
 mkdir -p "$DOTNET_CLI_HOME"
 
-echo "==> 发布 win-x64 自包含单文件..."
+VERSION="$(python3 -c 'import sys, xml.etree.ElementTree as ET; print(ET.parse(sys.argv[1]).findtext("./PropertyGroup/Version", "").strip())' "$DIR/naibao.csproj")"
+if [ -z "$VERSION" ]; then
+    echo "无法从 naibao.csproj 读取 <Version>"
+    exit 1
+fi
+
+echo "==> 发布 win-x64 自包含单文件 (v$VERSION)..."
 "$DOTNET" publish "$DIR/naibao.csproj" -c Release -r win-x64 \
     --self-contained true \
     -p:PublishSingleFile=true \
@@ -33,16 +39,17 @@ echo "==> 生成 NSIS 安装包..."
 MAKENSIS="$DIR/.tools/nsis/root/usr/bin/makensis"
 if [ -x "$MAKENSIS" ]; then
     export NSISDIR="$DIR/.tools/nsis/root/usr/share/nsis"
-    (cd "$DIR/installer" && "$MAKENSIS" naibao.nsi)
+    (cd "$DIR/installer" && "$MAKENSIS" "-DAPP_VERSION=$VERSION" naibao.nsi)
 else
     echo "未找到 makensis，跳过安装包生成（可单独运行 installer/naibao.nsi）。"
 fi
 
 echo "==> 打包绿色版压缩包..."
-python3 - "$DIR" <<'PY'
+python3 - "$DIR" "$VERSION" <<'PY'
 import sys, zipfile, os
 base = os.path.join(sys.argv[1], "publish", "win-x64")
-out = os.path.join(sys.argv[1], "publish", "naibao-portable-1.1.4.zip")
+version = sys.argv[2]
+out = os.path.join(sys.argv[1], "publish", f"naibao-portable-{version}.zip")
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for root, dirs, files in os.walk(base):
         for name in sorted(files):

@@ -272,7 +272,7 @@ README.md                本文档
 | 报时触发规则 | `Services/HourlyChimeService.cs` |
 | 截图行为 | `Services/ScreenshotService.cs` |
 | 自启动逻辑 | `Services/AutoStartService.cs` |
-| 版本号 | `naibao.csproj` 的 `<Version>` 和 `installer/naibao.nsi` 的 `APP_VERSION`（两处保持一致） |
+| 版本号 | `naibao.csproj` 的 `<Version>`（设置“关于”、构建脚本及 NSIS 安装包会自动同步） |
 
 ### 6. 修改后提交与发版
 

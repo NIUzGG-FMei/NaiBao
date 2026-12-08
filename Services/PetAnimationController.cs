@@ -1,6 +1,5 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Naibao.Services;
@@ -28,6 +27,7 @@ public sealed class PetAnimationController : IDisposable
     private readonly Random _random = new();
 
     private Action? _onPlayerCompleted;
+    private bool _sleepFailedForCurrentIdle;
 
     public PetState State { get; private set; } = PetState.Default;
 
@@ -51,6 +51,7 @@ public sealed class PetAnimationController : IDisposable
     /// <summary>设置保存后重新应用随机间隔与开关。</summary>
     public void ApplyConfig()
     {
+        _sleepFailedForCurrentIdle = false;
         ScheduleKungFu();
     }
 
@@ -63,8 +64,7 @@ public sealed class PetAnimationController : IDisposable
         }
 
         PlayGif(PetState.Laughing, GifPathResolver.Resolve(App.CurrentConfig.LaughGifPath, "11.GIF"),
-            freezeOnEnd: false, useLastFrameAsReference: false,
-            onCompleted: () => SetState(PetState.Default));
+            useLastFrameAsReference: false, onCompleted: ReturnToDefault);
     }
 
     private void ScheduleKungFu()
@@ -91,8 +91,7 @@ public sealed class PetAnimationController : IDisposable
         if (State == PetState.Default)
         {
             PlayGif(PetState.KungFu, GifPathResolver.Resolve(App.CurrentConfig.KungFuGifPath, "22.GIF"),
-                freezeOnEnd: false, useLastFrameAsReference: false,
-                onCompleted: () => SetState(PetState.Default));
+                useLastFrameAsReference: false, onCompleted: ReturnToDefault);
         }
 
         // 无论是否触发，都重新随机下一次间隔。
@@ -104,52 +103,63 @@ public sealed class PetAnimationController : IDisposable
         double idleSeconds = GetIdleSeconds();
         double threshold = App.CurrentConfig.IdleSleepSeconds;
 
-        if (State == PetState.Default && idleSeconds >= threshold)
+        if (idleSeconds < threshold)
         {
-            StartSleeping();
+            _sleepFailedForCurrentIdle = false;
+            if (State == PetState.Sleeping)
+            {
+                StartWaking();
+            }
+
+            return;
         }
-        else if (State == PetState.Sleeping && idleSeconds < threshold)
+
+        if (State == PetState.Default && !_sleepFailedForCurrentIdle)
         {
-            StartWaking();
+            if (!StartSleeping())
+            {
+                // 睡觉 GIF 缺失或损坏时，本次空闲周期内不再每秒重试。
+                _sleepFailedForCurrentIdle = true;
+            }
         }
     }
 
-    private void StartSleeping()
+    private bool StartSleeping()
     {
-        PlayGif(PetState.Sleeping, GifPathResolver.Resolve(App.CurrentConfig.SleepGifPath, "33.GIF"),
-            freezeOnEnd: true, useLastFrameAsReference: false,
-            onCompleted: null); // 睡姿保持最后一帧，状态仍为 Sleeping。
+        return PlayGif(PetState.Sleeping, GifPathResolver.Resolve(App.CurrentConfig.SleepGifPath, "33.GIF"),
+            useLastFrameAsReference: false, onCompleted: null); // 睡姿保持最后一帧，状态仍为 Sleeping。
     }
 
     private void StartWaking()
     {
         PlayGif(PetState.Waking, GifPathResolver.Resolve(App.CurrentConfig.WakeGifPath, "44.GIF"),
-            freezeOnEnd: false, useLastFrameAsReference: true,
-            onCompleted: () =>
-            {
-                _pet.ShowDefaultImage(); // 起床末帧 = 默认形象，最终切回静态默认图。
-                SetState(PetState.Default);
-            });
+            useLastFrameAsReference: true, onCompleted: ReturnToDefault);
     }
 
-    private void PlayGif(PetState state, string? path, bool freezeOnEnd,
+    private void ReturnToDefault()
+    {
+        _pet.ShowDefaultImage();
+        SetState(PetState.Default);
+    }
+
+    private bool PlayGif(PetState state, string? path,
         bool useLastFrameAsReference, Action? onCompleted)
     {
         _player.Stop();
         _onPlayerCompleted = onCompleted;
         SetState(state);
 
-        bool started = _player.Play(path, _pet.DisplayCanvasSize, freezeOnEnd, useLastFrameAsReference);
+        bool started = _player.Play(path, _pet.DisplayCanvasSize, useLastFrameAsReference);
         if (!started)
         {
-            // GIF 缺失或读取失败：提示原因，并回到默认形象保证功能可用。
-            MessageBox.Show($"动作 GIF 无法播放：\n{path}\n\n{_player.LastError ?? "未知错误"}",
-                "naibao", MessageBoxButton.OK, MessageBoxImage.Warning);
-
+            // GIF 缺失或读取失败：静默跳过并保持默认形象，避免阻塞弹窗打断用户。
+            Debug.WriteLine($"[naibao] 动作 GIF 无法播放 ({path}): {_player.LastError ?? "未知错误"}");
             _onPlayerCompleted = null;
-            _pet.ShowDefaultImage();
-            SetState(PetState.Default);
+            ReturnToDefault();
+            return false;
         }
+
+        return true;
     }
 
     private void OnPlayerCompleted()

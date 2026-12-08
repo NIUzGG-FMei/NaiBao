@@ -30,7 +30,6 @@ public sealed class GifPlayer : IDisposable
     private readonly DispatcherTimer _timer = new();
     private LoadedAnimation? _animation;
     private int _index;
-    private bool _freezeOnEnd;
 
     public bool IsPlaying { get; private set; }
 
@@ -50,7 +49,7 @@ public sealed class GifPlayer : IDisposable
     /// <paramref name="useLastFrameAsReference"/>：true 时用末帧包围盒对齐默认形象
     /// （用于“起床”GIF，其末帧才是默认站姿）；false 用首帧对齐。
     /// </summary>
-    public bool Play(string? path, int outputCanvasSize, bool freezeOnEnd, bool useLastFrameAsReference)
+    public bool Play(string? path, int outputCanvasSize, bool useLastFrameAsReference)
     {
         Stop();
         LastError = null;
@@ -88,7 +87,6 @@ public sealed class GifPlayer : IDisposable
 
         _animation = animation;
         _index = 0;
-        _freezeOnEnd = freezeOnEnd;
         IsPlaying = true;
         EmitCurrentFrame();
         return true;
@@ -113,8 +111,9 @@ public sealed class GifPlayer : IDisposable
         _index++;
         if (_index >= _animation.RawFrames.Count)
         {
-            // 最后一帧已经显示过；freezeOnEnd 时保持最后一帧即可。
+            // 最后一帧已经显示过并由调用方持有引用，释放帧缓存避免长期占用内存。
             IsPlaying = false;
+            _animation = null;
             Completed?.Invoke();
             return;
         }

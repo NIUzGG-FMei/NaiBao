@@ -4,9 +4,12 @@ Unicode true
 
 !define APP_NAME "naibao"
 !define APP_DISPLAY "naibao 桌面宠物"
-!define APP_VERSION "1.1.4"
 !define APP_PUBLISHER "naibao"
 !define APP_EXE "naibao.exe"
+!ifndef APP_VERSION
+  !getdllversion "..\publish\win-x64\${APP_EXE}" VER_
+  !define APP_VERSION "${VER_1}.${VER_2}.${VER_3}"
+!endif
 
 Name "${APP_DISPLAY}"
 OutFile "..\publish\naibao-setup-${APP_VERSION}.exe"
@@ -74,6 +77,8 @@ Section "Uninstall"
 
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\naibao.pdb"
+  Delete "$INSTDIR\gifs\*.gif"
+  RMDir "$INSTDIR\gifs"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 
